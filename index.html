@@ -396,10 +396,18 @@
                                     </div>
                                 </div>
 
+                                <div class="pt-3 border-t border-slate-100 dark:border-slate-800/80 mb-3">
+                                    <label class="block text-xs font-semibold uppercase tracking-wider mb-1.5 text-slate-400">Төлем жасау әдісі</label>
+                                    <div id="taxi-payment-badge" onclick="switchTab('profile')" class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-900 transition">
+                                        </div>
+                                </div>
+
                                 <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
                                     <label class="block text-xs font-semibold uppercase tracking-wider mb-2">Қолжетімді кәсіби жүргізушілер</label>
                                     <div id="taxi-drivers-list" class="space-y-2 max-h-[220px] overflow-y-auto custom-scrollbar pr-1"></div>
                                 </div>
+
+                                
 
                                 <button onclick="confirmTaxiBooking()" class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white font-medium rounded-xl text-sm shadow-lg transition transform active:scale-95">
                                     Қауіпсіз сапарды бастау 🚕
@@ -413,7 +421,7 @@
                                 <span class="font-medium text-slate-500">📍 Картадан мекенжайды белгілеу режимі белсенді</span>
                                 <span class="text-brand-500 font-semibold" id="map-click-mode-indicator">Алып кету нүктесін таңдау</span>
                             </div>
-                            <div id="taxi-map-placeholder" class="h-[480px] bg-slate-100 dark:bg-slate-950 rounded-xl overflow-hidden relative border border-slate-200 dark:border-slate-800/50">
+                            <div id="taxi-map-placeholder" class="h-[600px] bg-slate-100 dark:bg-slate-950 rounded-xl overflow-hidden relative border border-slate-200 dark:border-slate-800/50">
                                 <!-- Shared Leaflet Map Context targets here -->
                                 <div class="absolute inset-0 flex items-center justify-center bg-slate-900/10 pointer-events-none z-20">
                                     <span class="bg-white dark:bg-slate-800 px-3 py-1.5 rounded-xl shadow text-xs font-semibold text-brand-600">Орал қ. Интерактивті картасы</span>
@@ -584,6 +592,34 @@
                             </button>
                         </div>
                     </div>
+                    <div class="mt-6 p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800/60 shadow-sm space-y-4">
+                            <h4 class="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
+                                <i data-lucide="credit-card" class="text-brand-500 w-5 h-5"></i> Төлем әдістері мен Карталар
+                            </h4>
+                            
+                            <div id="payment-methods-list-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                                </div>
+
+                            <form id="add-card-form" class="pt-4 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
+                                <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Жаңа банк картасын байлау</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div class="sm:col-span-2 relative">
+                                        <input type="text" id="card-number-input" maxlength="19" required
+                                            class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border-0 text-sm outline-none transition focus:ring-2 focus:ring-brand-500" 
+                                            placeholder="0000 0000 0000 0000">
+                                        <i data-lucide="credit-card" class="w-4 h-4 text-slate-400 absolute left-3 top-3.5"></i>
+                                    </div>
+                                    <div>
+                                        <input type="text" id="card-expiry-input" maxlength="5" required
+                                            class="w-full px-4 py-2.5 text-center rounded-xl bg-slate-100 dark:bg-slate-800 border-0 text-sm outline-none transition focus:ring-2 focus:ring-brand-500" 
+                                            placeholder="АА/ЖЖ">
+                                    </div>
+                                </div>
+                                <button type="submit" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-700 text-white font-medium rounded-xl text-xs transition transform active:scale-95 shadow-sm">
+                                    + Картаны қауіпсіз қосу
+                                </button>
+                            </form>
+                        </div>
                 </section>
 
             </main>
@@ -595,10 +631,187 @@
     <!-- ==================== WEB APPLICATION CORE JAVASCRIPT ==================== -->
     <!-- ========================================================================= -->
     <script>
+                    // =========================================================================
+            // ЖАҢАДАН ЕНГІЗІЛГЕН ТӨЛЕМ КАРТАЛАРЫН БАСҚАРУ ЖҮЙЕСІ (LOCALSTORAGE & STATE)
+            // =========================================================================
+
+            // Карталар мен белсенді төлем түрін жариялау (LocalStorage-тен оқу)
+            let savedCards = JSON.parse(localStorage.getItem('amanjol_cards')) || [];
+            let selectedPaymentMethodId = localStorage.getItem('amanjol_active_payment') || 'cash';
+
+            // Карта нөмірі мен мерзімін жазғанда пробел мен сызықшаны автоматты қою (Форматирование)
+            document.addEventListener('DOMContentLoaded', () => {
+                const cardInput = document.getElementById('card-number-input');
+                const expiryInput = document.getElementById('card-expiry-input');
+                const cardForm = document.getElementById('add-card-form');
+
+                if (cardInput) {
+                    cardInput.addEventListener('input', (e) => {
+                        let value = e.target.value.replace(/\s+/g, '').replace(/[^0-9]/gi, '');
+                        let matches = value.match(/\d{4,16}/g);
+                        let match = matches && matches[0] || '';
+                        let parts = [];
+                        for (let i = 0, len = match.length; i < len; i += 4) {
+                            parts.push(match.substring(i, i + 4));
+                        }
+                        if (parts.length > 0) {
+                            e.target.value = parts.join(' ');
+                        } else {
+                            e.target.value = value;
+                        }
+                    });
+                }
+
+                if (expiryInput) {
+                    expiryInput.addEventListener('input', (e) => {
+                        let value = e.target.value.replace(/[^0-9]/g, '');
+                        if (value.length >= 2) {
+                            e.target.value = value.substring(0, 2) + '/' + value.substring(2, 4);
+                        } else {
+                            e.target.value = value;
+                        }
+                    });
+                }
+
+                if (cardForm) {
+                    cardForm.addEventListener('submit', handleAddCreditCard);
+                }
+
+                // Алғашқы іске қосылғанда интерфейстерді жаңарту
+                renderPaymentMethodsUI();
+            });
+
+            // Карталарды экранға шығару (Профиль бетінде)
+            function renderPaymentMethodsUI() {
+                const container = document.getElementById('payment-methods-list-container');
+                if (!container) return;
+
+                container.innerHTML = '';
+
+                // 1. Қолма-қол ақша батырмасы (Cash)
+                const isCashActive = selectedPaymentMethodId === 'cash';
+                const cashBtn = document.createElement('div');
+                cashBtn.className = `p-3 rounded-xl border cursor-pointer flex items-center justify-between transition ${isCashActive ? 'border-brand-500 bg-brand-500/5 font-semibold' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40'}`;
+                cashBtn.onclick = () => selectPaymentMethod('cash');
+                cashBtn.innerHTML = `
+                    <div class="flex items-center gap-3.5">
+                        <div class="p-2 rounded-lg bg-emerald-500/10 text-emerald-500"><i data-lucide="banknote" class="w-4 h-4"></i></div>
+                        <div class="text-xs">Қолма-қол ақша (Наличка)</div>
+                    </div>
+                    ${isCashActive ? '<div class="w-2 h-2 rounded-full bg-brand-500"></div>' : ''}
+                `;
+                container.appendChild(cashBtn);
+
+                // 2. Сақталған карталарды шығару
+                savedCards.forEach(card => {
+                    const isCardActive = selectedPaymentMethodId === card.id;
+                    const cardBtn = document.createElement('div');
+                    cardBtn.className = `p-3 rounded-xl border cursor-pointer flex items-center justify-between transition ${isCardActive ? 'border-brand-500 bg-brand-500/5 font-semibold' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40'}`;
+                    cardBtn.innerHTML = `
+                        <div class="flex items-center gap-3.5" onclick="selectPaymentMethod('${card.id}')">
+                            <div class="p-2 rounded-lg bg-blue-500/10 text-blue-500"><i data-lucide="credit-card" class="w-4 h-4"></i></div>
+                            <div class="text-xs">•••• ${card.number.slice(-4)} <span class="text-[10px] text-slate-400 ml-1">(${card.expiry})</span></div>
+                        </div>
+                        <button onclick="deleteCreditCard('${card.id}')" class="p-1 text-slate-400 hover:text-rose-500 transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    `;
+                    container.appendChild(cardBtn);
+                });
+
+                lucide.createIcons();
+                updateTaxiPaymentBadge();
+            }
+
+            // Жаңа картаны қосу функциясы
+            function handleAddCreditCard(e) {
+                e.preventDefault();
+                const numInput = document.getElementById('card-number-input');
+                const expInput = document.getElementById('card-expiry-input');
+
+                if (numInput.value.replace(/\s/g, '').length < 16) {
+                    showToast("Карта нөмірі қате жазылған!", "error");
+                    return;
+                }
+
+                const newCard = {
+                    id: 'card_' + Date.now(),
+                    number: numInput.value,
+                    expiry: expInput.value
+                };
+
+                savedCards.push(newCard);
+                localStorage.setItem('amanjol_cards', JSON.stringify(savedCards));
+                
+                // Жаңа картаны бірден белсенді қылу
+                selectedPaymentMethodId = newCard.id;
+                localStorage.setItem('amanjol_active_payment', selectedPaymentMethodId);
+
+                numInput.value = '';
+                expInput.value = '';
+
+                renderPaymentMethodsUI();
+                showToast("Банк картасы сәтті байланды!", "success");
+            }
+
+            // Картаны өшіру функциясы
+            function deleteCreditCard(id) {
+                savedCards = savedCards.filter(c => c.id !== id);
+                localStorage.setItem('amanjol_cards', JSON.stringify(savedCards));
+                
+                if (selectedPaymentMethodId === id) {
+                    selectedPaymentMethodId = 'cash';
+                    localStorage.setItem('amanjol_active_payment', 'cash');
+                }
+                
+                renderPaymentMethodsUI();
+                showToast("Карта жүйеден өшірілді", "info");
+            }
+
+            // Төлем әдісін ауыстыру/таңдау
+            function selectPaymentMethod(id) {
+                selectedPaymentMethodId = id;
+                localStorage.setItem('amanjol_active_payment', id);
+                renderPaymentMethodsUI();
+                showToast("Төлем әдісі жаңартылды", "success");
+            }
+
+            // Такси бетіндегі кішкентай баннерді синхрондау
+            function updateTaxiPaymentBadge() {
+                const badge = document.getElementById('taxi-payment-badge');
+                if (!badge) return;
+
+                if (selectedPaymentMethodId === 'cash') {
+                    badge.innerHTML = `
+                        <div class="flex items-center gap-2 text-xs font-medium">
+                            <i data-lucide="banknote" class="w-4 h-4 text-emerald-500"></i> Қолма-қол ақша (Наличка)
+                        </div>
+                        <span class="text-[10px] text-brand-500 hover:underline">Өзгерту</span>
+                    `;
+                } else {
+                    const currentCard = savedCards.find(c => c.id === selectedPaymentMethodId);
+                    if (currentCard) {
+                        badge.innerHTML = `
+                            <div class="flex items-center gap-2 text-xs font-medium">
+                                <i data-lucide="credit-card" class="w-4 h-4 text-blue-500"></i> Карта: •••• ${currentCard.number.slice(-4)}
+                            </div>
+                            <span class="text-[10px] text-brand-500 hover:underline">Өзгерту</span>
+                        `;
+                    } else {
+                        badge.innerHTML = `
+                            <div class="flex items-center gap-2 text-xs font-medium">
+                                <i data-lucide="banknote" class="w-4 h-4 text-emerald-500"></i> Қолма-қол ақша (Наличка)
+                            </div>
+                            <span class="text-[10px] text-brand-500 hover:underline">Өзгерту</span>
+                        `;
+                    }
+                }
+                lucide.createIcons();
+            }
         // --- DATA SEEDS / INITIALIZATION ---
         const DEFAULT_DRIVERS = [
             { id: 'drv-1', name: 'Дәурен Ибрагимов', car: 'Toyota Camry', plate: '014 ACZ 07', rating: '4.9', status: 'available' },
-            { id: 'drv-2', name: 'Серік Ахметов', car: 'Hyundai Accent', plate: '771 KAZ 07', rating: '4.8', status: 'available' },
+            { id: 'drv-2', name: 'Рахат Ахметов', car: 'Hyundai Accent', plate: '771 KAZ 07', rating: '4.8', status: 'available' },
             { id: 'drv-3', name: 'Асхат Маратов', car: 'Kia Rio', plate: '502 DXA 07', rating: '4.7', status: 'busy' }
         ];
 
@@ -1304,7 +1517,7 @@
             // Aggregate channels using dynamic tracking session links configuration
             const activeChannels = [
                 { id: 'ch-drv-1', name: 'Дәурен Ибрагимов (🚕)', subtitle: 'Toyota Camry' },
-                { id: 'ch-drv-2', name: 'Серік Ахметов (🚕)', subtitle: 'Hyundai Accent' },
+                { id: 'ch-drv-2', name: 'Рахат Ахметов (🚕)', subtitle: 'Hyundai Accent' },
                 { id: 'ch-bus-all', name: 'Мектеп Автобус Қызметі (🚌)', subtitle: 'Диспетчерлік орталық' }
             ];
 
@@ -1414,7 +1627,7 @@
         function injectDriverSimulatedMessage(driverName, text, childId) {
             const timestamp = new Date().toLocaleTimeString('kk-KZ', { hour: '2-digit', minute: '2-digit' });
             let channelId = 'ch-drv-1';
-            if (driverName.includes('Серік')) channelId = 'ch-drv-2';
+            if (driverName.includes('Рахат')) channelId = 'ch-drv-2';
             if (driverName.includes('Автобус') || driverName.includes('№')) channelId = 'ch-bus-all';
 
             const replyMsg = {
@@ -1449,7 +1662,7 @@
 
                 const currentChannelId = appState.activeSelectedChatChannelId;
                 let activeIdentityName = "Дәурен Ибрагимов";
-                if (currentChannelId === 'ch-drv-2') activeIdentityName = "Серік Ахметов";
+                if (currentChannelId === 'ch-drv-2') activeIdentityName = "Рахат Ахметов";
                 if (currentChannelId === 'ch-bus-all') activeIdentityName = "Автобус Диспетчері";
 
                 injectDriverSimulatedMessage(activeIdentityName, driverReplyText, null);
